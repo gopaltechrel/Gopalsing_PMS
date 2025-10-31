@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gopalsing Project Management System</title>
+<link rel="icon" type="image/x-icon" href="https://png.pngtree.com/png-clipart/20211116/original/pngtree-letter-g-logo-design-vector-png-png-image_6946247.png">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{--accent:#0d6efd}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:#f8f9fa}
+    .kanban-column{min-height:320px}
+    .task-card{cursor:grab}
+    .priority-low{border-left:6px solid #198754}
+    .priority-medium{border-left:6px solid #ffc107}
+    .priority-high{border-left:6px solid #dc3545}
+    .sidebar{max-height:78vh;overflow:auto}
+    .small-muted{font-size:0.85rem;color:#6c757d}
+    .drop-over{background:#e9f5ff}
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-white bg-white shadow-sm mb-4">
+    <div class="container-fluid">
+      <a class="navbar-brand fw-bold" href="#">Gopalsing PMS — Project Management</a>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" id="exportBtn">Export JSON</button>
+        <button class="btn btn-outline-secondary" id="importBtn">Import JSON</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none">
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#projectModal">New Project</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      <!-- Sidebar -->
+      <aside class="col-lg-3 mb-4 sidebar">
+        <div class="card shadow-sm mb-3">
+          <div class="card-body">
+            <h5 class="card-title">Filters</h5>
+            <div class="mb-2">
+              <input id="searchInput" class="form-control" placeholder="Search projects/tasks" />
+            </div>
+            <div class="mb-2">
+              <select id="projectFilter" class="form-select">
+                <option value="all">All projects</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <select id="assigneeFilter" class="form-select">
+                <option value="all">All assignees</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <select id="priorityFilter" class="form-select">
+                <option value="all">All priorities</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+            <div class="d-grid gap-2">
+              <button id="clearFilters" class="btn btn-outline-secondary">Clear filters</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h6>Quick Actions</h6>
+            <div class="d-grid gap-2">
+              <button class="btn btn-sm btn-primary" id="newTaskBtn">Create task</button>
+              <button class="btn btn-sm btn-outline-secondary" id="loadDemo">Load demo data</button>
+              <button class="btn btn-sm btn-outline-danger" id="clearAll">Clear all</button>
+            </div>
+            <hr>
+            <div class="small-muted">Data is stored in localStorage. Use export/import to backup or move data.</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main -->
+      <main class="col-lg-9">
+        <div class="mb-3 d-flex justify-content-between align-items-center">
+          <div>
+            <h4 class="mb-0">Board</h4>
+            <div class="small-muted">Drag tasks between columns to change status.</div>
+          </div>
+          <div class="small-muted">Projects: <span id="projectCount">0</span> • Tasks: <span id="taskCount">0</span></div>
+        </div>
+
+        <div class="row g-3" id="boardRow">
+          <!-- Kanban columns will be rendered here -->
+        </div>
+
+        <hr class="my-4">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h6>Activity / Debug</h6>
+            <pre id="debug" style="max-height:200px;overflow:auto;display:none" class="p-3 bg-light"></pre>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Project Modal -->
+  <div class="modal fade" id="projectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="projectForm">
+          <div class="modal-header">
+            <h5 class="modal-title">New Project</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-2"><input id="projName" class="form-control" placeholder="Project name" required></div>
+            <div class="mb-2"><textarea id="projDesc" class="form-control" placeholder="Short description"></textarea></div>
+            <div class="mb-2"><input id="projOwner" class="form-control" placeholder="Owner (name)"/></div>
+            <div class="mb-2"><input id="projDue" type="date" class="form-control"/></div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-primary" type="submit">Create</button>
+            <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Close</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Modal -->
+  <div class="modal fade" id="taskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <form id="taskForm">
+          <div class="modal-header">
+            <h5 class="modal-title">New Task</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body row g-2">
+            <div class="col-md-6"><input id="taskTitle" class="form-control" placeholder="Task title" required></div>
+            <div class="col-md-6"><select id="taskProject" class="form-select" required></select></div>
+            <div class="col-md-6"><input id="taskAssignee" class="form-control" placeholder="Assignee"/></div>
+            <div class="col-md-6"><select id="taskPriority" class="form-select"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
+            <div class="col-md-6"><input id="taskDue" type="date" class="form-control"></div>
+            <div class="col-12"><textarea id="taskDesc" class="form-control" placeholder="Description"></textarea></div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-primary" type="submit">Save Task</button>
+            <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Close</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Detail Modal -->
+  <div class="modal fade" id="taskDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Task Detail</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="taskDetailBody"></div>
+        <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // Simple Project Management System (client-only, localStorage)
+    const STORAGE_KEY = 'pms_data_v1';
+    let state = { projects: [], tasks: [] };
+
+    // statuses for kanban
+    const STATUSES = ['Backlog','To Do','In Progress','Review','Done'];
+
+    // util
+    function uid(){ return Math.random().toString(36).slice(2,9); }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function load(){ const raw = localStorage.getItem(STORAGE_KEY); state = raw?JSON.parse(raw):{projects:[],tasks:[]}; }
+    function now(){ return new Date().toISOString(); }
+
+    // render filters
+    function renderFilters(){ const pf = document.getElementById('projectFilter'); pf.innerHTML='';
+      const optAll = document.createElement('option'); optAll.value='all'; optAll.text='All projects'; pf.appendChild(optAll);
+      state.projects.forEach(p=>{ const o=document.createElement('option'); o.value=p.id; o.text=p.name; pf.appendChild(o); });
+      const af = document.getElementById('assigneeFilter'); af.innerHTML=''; const oall=document.createElement('option'); oall.value='all'; oall.text='All assignees'; af.appendChild(oall);
+      const assignees = [...new Set(state.tasks.map(t=>t.assignee).filter(Boolean))]; assignees.forEach(a=>{ const o=document.createElement('option'); o.value=a; o.text=a; af.appendChild(o); });
+    }
+
+    // render counts
+    function renderCounts(){ document.getElementById('projectCount').textContent = state.projects.length; document.getElementById('taskCount').textContent = state.tasks.length; }
+
+    // render board
+    function renderBoard(filters={}){
+      const row = document.getElementById('boardRow'); row.innerHTML='';
+      for(const status of STATUSES){
+        const col = document.createElement('div'); col.className='col-12 col-md';
+        const card = document.createElement('div'); card.className='card kanban-column shadow-sm';
+        const body = document.createElement('div'); body.className='card-body p-2';
+        body.innerHTML = `<h6 class="mb-2">${status} <small class="text-muted">(${state.tasks.filter(t=>t.status===status).length})</small></h6><div class="dropzone" data-status="${status}" style="min-height:200px"></div>`;
+        card.appendChild(body); col.appendChild(card); row.appendChild(col);
+      }
+      // populate tasks into columns
+      const search = (filters.search||'').toLowerCase();
+      const projectFilter = filters.project || 'all';
+      const assigneeFilter = filters.assignee || 'all';
+      const priorityFilter = filters.priority || 'all';
+
+      for(const t of state.tasks){
+        if(projectFilter!=='all' && t.projectId!==projectFilter) continue;
+        if(assigneeFilter!=='all' && (t.assignee||'')!==assigneeFilter) continue;
+        if(priorityFilter!=='all' && t.priority!==priorityFilter) continue;
+        if(search){ const hay = (t.title + ' ' + (t.description||'') + ' ' + (t.assignee||'') + ' ' + (getProjectName(t.projectId)||'')).toLowerCase(); if(!hay.includes(search)) continue; }
+
+        const card = document.createElement('div'); card.className = 'card mb-2 task-card '+(t.priority==='low'?'priority-low':t.priority==='medium'?'priority-medium':'priority-high');
+        card.draggable = true; card.dataset.id = t.id;
+        card.innerHTML = `<div class="card-body p-2">
+            <div class="d-flex justify-content-between align-items-start">
+              <div><strong>${escapeHtml(t.title)}</strong><div class="small-muted">${escapeHtml(getProjectName(t.projectId))}</div></div>
+              <div class="small-muted text-end">${t.assignee||'Unassigned'}<br>${t.due?new Date(t.due).toLocaleDateString():''}</div>
+            </div>
+          </div>`;
+        // attach event listeners
+        card.addEventListener('dragstart', onDragStart);
+        card.addEventListener('click', ()=>openTaskDetail(t.id));
+        const dropzone = document.querySelector(`.dropzone[data-status="${t.status}"]`);
+        if(dropzone) dropzone.appendChild(card);
+      }
+
+      // make dropzones handle events
+      document.querySelectorAll('.dropzone').forEach(z=>{
+        z.addEventListener('dragover', e=>{ e.preventDefault(); z.classList.add('drop-over'); });
+        z.addEventListener('dragleave', e=>{ z.classList.remove('drop-over'); });
+        z.addEventListener('drop', e=>{ e.preventDefault(); z.classList.remove('drop-over'); const id = e.dataTransfer.getData('text/plain'); const task = state.tasks.find(x=>x.id===id); if(task){ task.status = z.dataset.status; task.updated = now(); save(); renderBoard(filters); renderCounts(); } });
+      });
+    }
+
+    function onDragStart(e){ e.dataTransfer.setData('text/plain', e.currentTarget.dataset.id); }
+
+    function openTaskDetail(id){ const t = state.tasks.find(x=>x.id===id); if(!t) return; const body = document.getElementById('taskDetailBody');
+      body.innerHTML = `
+        <h5>${escapeHtml(t.title)}</h5>
+        <div class="small-muted mb-2">Project: ${escapeHtml(getProjectName(t.projectId))} • Assignee: ${escapeHtml(t.assignee||'—')} • Priority: ${escapeHtml(t.priority)} • Status: ${escapeHtml(t.status)}</div>
+        <p>${escapeHtml(t.description||'—')}</p>
+        <div class="mb-2"><strong>Due:</strong> ${t.due?new Date(t.due).toLocaleString():'—'}</div>
+        <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-primary" id="editTaskBtn">Edit</button><button class="btn btn-sm btn-outline-danger" id="delTaskBtn">Delete</button></div>
+      `;
+      // attach
+      setTimeout(()=>{ document.getElementById('editTaskBtn').addEventListener('click', ()=>{ openEditTask(t.id); }); document.getElementById('delTaskBtn').addEventListener('click', ()=>{ if(!confirm('Delete task?')) return; state.tasks = state.tasks.filter(x=>x.id!==t.id); save(); renderBoard(currentFilters()); renderCounts(); var md = bootstrap.Modal.getInstance(document.getElementById('taskDetailModal')); md.hide(); }); },50);
+      var modal = new bootstrap.Modal(document.getElementById('taskDetailModal')); modal.show();
+    }
+
+    function getProjectName(id){ const p = state.projects.find(x=>x.id===id); return p? p.name : '—'; }
+
+    function escapeHtml(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    // handle project create
+    document.getElementById('projectForm').addEventListener('submit', (e)=>{ e.preventDefault(); const name = document.getElementById('projName').value.trim(); if(!name) return; const p = { id: uid(), name, description: document.getElementById('projDesc').value.trim(), owner: document.getElementById('projOwner').value.trim(), due: document.getElementById('projDue').value||null, created: now() }; state.projects.push(p); save(); renderFilters(); renderBoard(currentFilters()); renderCounts(); e.target.reset(); bootstrap.Modal.getInstance(document.getElementById('projectModal')).hide(); });
+
+    // open task modal
+    document.getElementById('newTaskBtn').addEventListener('click', ()=>{ populateProjectOptions(); document.getElementById('taskForm').reset(); document.getElementById('taskForm').dataset.editId=''; var md = new bootstrap.Modal(document.getElementById('taskModal')); md.show(); });
+
+    // populate project options
+    function populateProjectOptions(selectedId){ const sel = document.getElementById('taskProject'); sel.innerHTML=''; state.projects.forEach(p=>{ const o = document.createElement('option'); o.value=p.id; o.text = p.name; if(p.id===selectedId) o.selected=true; sel.appendChild(o); }); if(sel.options.length===0){ const o=document.createElement('option'); o.value=''; o.text='No projects - create one'; sel.appendChild(o); }
+    }
+
+    // save task
+    document.getElementById('taskForm').addEventListener('submit', (e)=>{ e.preventDefault(); const editId = e.target.dataset.editId; const title = document.getElementById('taskTitle').value.trim(); const projectId = document.getElementById('taskProject').value; const assignee = document.getElementById('taskAssignee').value.trim(); const priority = document.getElementById('taskPriority').value; const due = document.getElementById('taskDue').value||null; const desc = document.getElementById('taskDesc').value.trim(); if(!title||!projectId){ alert('Title and Project required'); return; }
+      if(editId){ const t = state.tasks.find(x=>x.id===editId); if(t){ t.title=title; t.projectId=projectId; t.assignee=assignee; t.priority=priority; t.due=due; t.description=desc; t.updated = now(); } } else { const t = { id: uid(), title, projectId, assignee, priority, due, description: desc, status: 'Backlog', created: now(), updated: now() }; state.tasks.push(t); }
+      save(); renderFilters(); renderBoard(currentFilters()); renderCounts(); bootstrap.Modal.getInstance(document.getElementById('taskModal')).hide(); });
+
+    function openEditTask(id){ const t = state.tasks.find(x=>x.id===id); if(!t) return; populateProjectOptions(t.projectId); document.getElementById('taskTitle').value=t.title; document.getElementById('taskProject').value=t.projectId; document.getElementById('taskAssignee').value=t.assignee||''; document.getElementById('taskPriority').value=t.priority||'low'; document.getElementById('taskDue').value=t.due||''; document.getElementById('taskDesc').value=t.description||''; document.getElementById('taskForm').dataset.editId = t.id; var md = new bootstrap.Modal(document.getElementById('taskModal')); md.show(); bootstrap.Modal.getInstance(document.getElementById('taskDetailModal')).hide(); }
+
+    // filters and search handling
+    function currentFilters(){ return { search: document.getElementById('searchInput').value.trim(), project: document.getElementById('projectFilter').value, assignee: document.getElementById('assigneeFilter').value, priority: document.getElementById('priorityFilter').value }; }
+    document.getElementById('searchInput').addEventListener('input', ()=>{ renderBoard(currentFilters()); }); document.getElementById('projectFilter').addEventListener('change', ()=>{ renderBoard(currentFilters()); }); document.getElementById('assigneeFilter').addEventListener('change', ()=>{ renderBoard(currentFilters()); }); document.getElementById('priorityFilter').addEventListener('change', ()=>{ renderBoard(currentFilters()); }); document.getElementById('clearFilters').addEventListener('click', ()=>{ document.getElementById('searchInput').value=''; document.getElementById('projectFilter').value='all'; document.getElementById('assigneeFilter').value='all'; document.getElementById('priorityFilter').value='all'; renderBoard(currentFilters()); });
+
+    // export / import
+    document.getElementById('exportBtn').addEventListener('click', ()=>{ const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'pms-export.json'; a.click(); URL.revokeObjectURL(url); });
+    document.getElementById('importBtn').addEventListener('click', ()=>{ document.getElementById('importFile').click(); });
+    document.getElementById('importFile').addEventListener('change', async (e)=>{ const f = e.target.files[0]; if(!f) return; try{ const text = await f.text(); const data = JSON.parse(text); if(!data || !Array.isArray(data.projects) || !Array.isArray(data.tasks)) throw 0; state = data; save(); renderFilters(); renderBoard(currentFilters()); renderCounts(); alert('Imported'); } catch(err){ alert('Invalid file'); } e.target.value=''; });
+
+    // demo / clear
+    document.getElementById('loadDemo').addEventListener('click', ()=>{ state = { projects: [ {id:'p1',name:'Website Redesign',description:'Refresh website UI',owner:'Gopal',due:null,created:now()}, {id:'p2',name:'Mobile App',description:'Release v1',owner:'Anita',due:null,created:now()} ], tasks: [ {id:'t1',title:'Design mockups',projectId:'p1',assignee:'Rohit',priority:'high',due:null,description:'Create desktop & mobile mockups',status:'To Do',created:now(),updated:now()}, {id:'t2',title:'Setup API',projectId:'p2',assignee:'Gopal',priority:'medium',due:null,description:'Express + Mongo',status:'In Progress',created:now(),updated:now()}, {id:'t3',title:'Write tests',projectId:'p2',assignee:'Sana',priority:'low',due:null,description:'Unit tests',status:'Backlog',created:now(),updated:now()} ] }; save(); renderFilters(); renderBoard(currentFilters()); renderCounts(); });
+    document.getElementById('clearAll').addEventListener('click', ()=>{ if(!confirm('Clear all projects and tasks?')) return; state = {projects:[],tasks:[]}; save(); renderFilters(); renderBoard(currentFilters()); renderCounts(); });
+
+    // keyboard shortcuts for debug
+    window.addEventListener('keydown',(e)=>{ if(e.ctrlKey && e.key==='d'){ const dbg = document.getElementById('debug'); dbg.style.display = dbg.style.display==='none'?'block':'none'; dbg.textContent = JSON.stringify(state,null,2); } });
+
+    // helpers
+    function renderAll(){ load(); renderFilters(); renderBoard(currentFilters()); renderCounts(); }
+    renderAll();
+  </script>
+
+<style>
+body {
+  background-image: url("https://4.bp.blogspot.com/-w-ksD_hgYRs/WqfgmMlzdqI/AAAAAAABRIs/U6gsRNdbzWYutrc5uQSDNzMs0BVmWHK1QCLcBGAs/s1600/arno-body-563221-unsplash.jpg");
+}
+</style>
+
+  <footer class="mt-4 text-muted small">Created✏️By Dr.Gopalsing Girase💻</footer>
+
+</body>
+</html>
